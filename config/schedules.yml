@@ -1,0 +1,6 @@
+# Scheduled backend functions. The platform POSTs to the endpoint's onRequest on this cron (UTC).
+# Billing API tokens last 24 hours; refreshing every 12 keeps one valid at all times, so the UI
+# rarely has to ask for a refresh itself.
+billing-token-refresh:
+  endpoint: billing-token
+  cronSchedule: '17 */12 * * *'

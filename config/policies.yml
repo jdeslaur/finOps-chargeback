@@ -1,0 +1,9 @@
+# Product API access declaration (strict / policiesOnly mode).
+# Admins see exactly which Cribl platform resources the app will use at install time.
+#
+# This app calls no Cribl product APIs. It uses only:
+#   - its own KV store (/a/<appId>/kvstore/*)  — granted automatically to App users
+#   - its own proxy    (/a/<appId>/proxy/*)    — external hosts in proxies.yml
+# Billing data comes from the Cribl.Cloud management plane (gateway.cribl.cloud), which is an
+# external host, not a product API. Add entries here only for product API paths the app calls.
+policies: []

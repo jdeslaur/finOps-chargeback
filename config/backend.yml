@@ -1,0 +1,13 @@
+# Backend endpoint declaration. Each endpoint is an HTTP handler that runs on the Cribl platform.
+# `apps build` (run by `npm run build`) bundles each one into a single deployable file.
+# Permissions are NOT declared here: Cribl API access is in config/policies.yml and external
+# egress in config/proxies.yml; both apply app-wide.
+
+runtime: js
+
+endpoints:
+  - name: billing-token
+    script: backend/billingToken.ts
+    description: "Refreshes the Cribl.Cloud Billing API token in the app's encrypted KV store"
+    timeout: 30
+    memory: 128

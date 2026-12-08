@@ -1,73 +1,37 @@
-# React + TypeScript + Vite
+# FinOps Chargeback
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Turn your Cribl.Cloud credit consumption into chargeback statements for the teams that use it.
 
-Currently, two official plugins are available:
+FinOps Chargeback reads your Organization's consumption from the Cribl.Cloud Billing API (the same data behind the FinOps Center). It allocates each Workspace's usage to your internal cost centers and produces a monthly statement you can export.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+- **Cost centers:** define the teams, business units, or GL codes you charge back to.
+- **Workspace allocation:** charge a Workspace entirely to one cost center, or split it by percentage (for example, 60% Engineering and 40% Security). A catch-all rule covers any Workspace without its own rule.
+- **Unallocated usage, your way:** report it separately, charge it to a shared cost center, or spread it across cost centers in proportion to their usage.
+- **Monthly statements:** totals by cost center, drill-down by Workspace and product, and CSV export with cost-center codes.
+- **Your contract rate:** enter your effective price per credit so statements match your invoice.
+- **Audit trail:** settings record who last changed them and when.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Requirements
 
-## Expanding the ESLint configuration
+- Cribl.Cloud (commercial). The Billing API isn't available on-prem or in Cribl.Cloud Government.
+- A Cribl.Cloud plan that allows Apps to run backend functions and call external hosts (Enterprise).
+- A Cribl.Cloud **API Credential** with the **Billing Reader** role.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+## Setup
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+1. Install the app. Then, in **App Settings > External API Access**, approve `login.cribl.cloud` and `gateway.cribl.cloud`.
+2. Open the app and go to **Settings**.
+3. Choose **Cribl.Cloud Billing API**. Confirm the Organization ID; it's detected automatically from your Workspace address.
+4. Enter the API Credential's Client ID and Client Secret, then select **Test connection**.
+5. Add your cost centers and assign each Workspace to one or more of them.
+6. Open **Chargeback report** and pick a billing period.
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+The API Credential is stored encrypted in the app's key-value store. It can't be read back, and it is used only by the platform proxy. Access tokens are refreshed server-side every 12 hours by the app's backend, so neither the credential nor the tokens ever reach the browser. Administrators can also pre-seed the credential as an encrypted `billingClientBasic` entry (base64 of `clientId:clientSecret`) under **App Settings > Key-Value Stores**.
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+## Good to know
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+- Billing data is aggregated daily and monthly. Statements are monthly, and the current month is still accruing.
+- Organizations without a contract (for example, free tier) report zero consumption.
+- Without a Billing API connection, you can explore the app with built-in **demo data**.

@@ -1,27 +1,39 @@
-# External API declaration. Declare domains your app needs to reach.
-# At install time, admins see exactly which endpoints the app will use.
+# External API declaration. Admins see exactly which endpoints the app will use at install time.
+#
+# Billing API auth is driven by this app's encrypted KV entries:
+#   billingClientBasic  base64("clientId:clientSecret") of a Cribl.Cloud API Credential with
+#                       the Billing Reader role. Set once on the Settings page (or by an admin).
+#   billingToken        Bearer token, refreshed by the `billing-token` backend endpoint
+#                       (backend/billingToken.ts) every 12 hours and on demand.
+# Neither the client secret nor the token ever reaches the browser: login.cribl.cloud is
+# called only by the backend endpoint, and both values are injected here server-side.
 
-# api.example.com:
-#   paths:
-#     allowlist:
-#       - /v1/
-#       - /api/public/
-#     blocklist:
-#       - /v1/internal/
-#       - /api/admin/
-#   headers:
-#     inject:
-#       Authorization: '`Bearer ${kv.api_key}`'
-#       X-API-Version: '2024-01'
-#     allowlist:
-#       - Content-Type
-#       - x-request-id
-#       - x-*
-#     blocklist:
-#       - X-Sensitive-Header
-#       - Cookie
-#   timeout: 30000
-#   # Verify the upstream TLS certificate chain. Leave as `true` for production
-#   # endpoints. Set to `false` only when targeting trusted internal endpoints
-#   # that present self-signed or otherwise untrusted certificates.
-#   rejectUnauthorized: true
+# OAuth token endpoint (called by the backend endpoint only). The client credential is
+# injected as HTTP Basic auth, so the request body contains only grant_type and audience.
+login.cribl.cloud:
+  timeout: 15000
+  rejectUnauthorized: true
+  paths:
+    allowlist:
+      - /oauth/token
+  headers:
+    inject:
+      Authorization: "'Basic ' + kv.billingClientBasic"
+    allowlist:
+      - accept
+      - content-type
+
+# Cribl.Cloud management-plane Billing API (FinOps Center data).
+# https://docs.cribl.io/cribl-as-code/api-billing-examples
+gateway.cribl.cloud:
+  timeout: 30000
+  rejectUnauthorized: true
+  paths:
+    allowlist:
+      - /v1/organizations/
+  headers:
+    inject:
+      Authorization: "'Bearer ' + kv.billingToken"
+    allowlist:
+      - accept
+      - content-type
