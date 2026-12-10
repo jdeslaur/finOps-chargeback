@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ConfigProps } from '../App';
+import { ALL_PRODUCTS } from '../lib/billing/client';
 import { workspaceLabel, toStatementCsv } from '../lib/chargeback/csv';
 import { allocate, sumBy, validateRules } from '../lib/chargeback/engine';
 import { type AllocationLine, ORG_LEVEL, UNALLOCATED } from '../lib/chargeback/types';
@@ -87,8 +88,9 @@ export default function ReportPage({ config }: ConfigProps) {
 
       {onlyOrgLevel && (
         <div className="alert alert-warn">
-          The billing API returned usage for this period without a Workspace breakdown, so it is all reported as
-          Organization-level. Assign it with a rule for “Organization-level” or the “*” catch-all in Settings.
+          The billing API didn’t attribute any of this period’s usage to a Workspace. This is expected for months
+          before your contract started. It is all reported as Organization-level. Assign it with a rule for
+          “Organization-level” or the “*” catch-all in Settings.
         </div>
       )}
 
@@ -196,7 +198,7 @@ function DetailRows({ lines, money }: { lines: AllocationLine[]; money: (c: numb
         const [ws, product] = key.split('\u0000');
         return (
           <tr key={key} className="row-detail">
-            <td>{workspaceLabel(ws)} · {product}</td>
+            <td>{workspaceLabel(ws)}{product && product !== ALL_PRODUCTS ? ` · ${product}` : ''}</td>
             <td />
             <td className="num">{formatCredits(credits)}</td>
             <td className="num">{money(credits)}</td>

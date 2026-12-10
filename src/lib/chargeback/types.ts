@@ -1,3 +1,5 @@
+import type { CloudEnv } from '../../../shared/cloudEnv';
+
 /**
  * Chargeback domain model.
  *
@@ -60,7 +62,10 @@ export type DataSource = 'billingApi' | 'demo';
 export interface ChargebackConfig {
   version: 1;
   dataSource: DataSource;
-  organizationId: string;
+  /** Which Cribl.Cloud the Billing API calls go to (production cribl.cloud or staging). */
+  cloudEnv: CloudEnv;
+  /** Organization ID per environment; a staging org never shares an ID with production. */
+  organizationIds: Record<CloudEnv, string>;
   /** Effective price of one credit in `currency` (contract discounts make this < 1 list). */
   creditRate: number;
   currency: string;

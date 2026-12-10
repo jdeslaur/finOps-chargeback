@@ -5,7 +5,8 @@ import { type ChargebackConfig, ORG_LEVEL, UNALLOCATED, type UsageRecord } from 
 const base: ChargebackConfig = {
   version: 1,
   dataSource: 'demo',
-  organizationId: 'org',
+  cloudEnv: 'production',
+  organizationIds: { production: 'org', staging: '' },
   creditRate: 1,
   currency: 'USD',
   costCenters: [

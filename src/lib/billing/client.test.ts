@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ORG_LEVEL } from '../chargeback/types';
-import { toUsageRecords } from './client';
+import { ALL_PRODUCTS, fetchCreditsTimeseries, toUsageRecords, toWorkspaceUsageRecords } from './client';
 import { parseCloudHost } from '../env';
 import { toStatementCsv } from '../chargeback/csv';
 
@@ -23,14 +23,6 @@ describe('toUsageRecords', () => {
     ]);
   });
 
-  it('picks up a Workspace field when the API provides one', () => {
-    const records = toUsageRecords({
-      count: 1,
-      items: [{ date: '2026-01-05T00:00:00.000Z', credits: 10, dimensions: [{ dimension: 'Stream', credits: 10, workspaceId: 'main' }] }],
-    }, 'daily');
-    expect(records[0]).toMatchObject({ period: '2026-01-05', workspace: 'main' });
-  });
-
   it('returns no records for the real zero-usage response (no contract / free tier)', () => {
     // Captured from a live Billing Reader call, 2026-12-08.
     const records = toUsageRecords({ items: [{ date: '2026-11-01T00:00:00.000Z', credits: 0, dimensions: [] }], count: 1 }, 'monthly');
@@ -43,9 +35,70 @@ describe('toUsageRecords', () => {
   });
 });
 
+describe('toWorkspaceUsageRecords (groupBy=workspace)', () => {
+  it('maps each Workspace dimension and puts unattributed credits at Organization level', () => {
+    const records = toWorkspaceUsageRecords({
+      count: 1,
+      items: [{
+        date: '2026-01-01T00:00:00.000Z',
+        credits: 100,
+        dimensions: [
+          { dimension: 'main', credits: 60 },
+          { dimension: 'security', credits: 30 },
+        ],
+      }],
+    }, 'monthly');
+    expect(records).toEqual([
+      { period: '2026-01', workspace: 'main', product: ALL_PRODUCTS, credits: 60 },
+      { period: '2026-01', workspace: 'security', product: ALL_PRODUCTS, credits: 30 },
+      { period: '2026-01', workspace: ORG_LEVEL, product: ALL_PRODUCTS, credits: 10 },
+    ]);
+    expect(records.reduce((t, r) => t + r.credits, 0)).toBe(100);
+  });
+
+  it('adds no Organization-level record when Workspaces account for everything (within rounding)', () => {
+    const records = toWorkspaceUsageRecords({
+      count: 1,
+      items: [{ date: '2026-02-01T00:00:00.000Z', credits: 0.3, dimensions: [{ dimension: 'a', credits: 0.1 }, { dimension: 'b', credits: 0.2 }] }],
+    }, 'monthly');
+    expect(records.map((r) => r.workspace)).toEqual(['a', 'b']);
+  });
+
+  it('reports a month with no Workspace breakdown (e.g. plan-era) entirely at Organization level', () => {
+    const records = toWorkspaceUsageRecords({ count: 1, items: [{ date: '2025-03-01T00:00:00.000Z', credits: 42, dimensions: [] }] }, 'monthly');
+    expect(records).toEqual([{ period: '2025-03', workspace: ORG_LEVEL, product: ALL_PRODUCTS, credits: 42 }]);
+  });
+
+  it('returns nothing for a zero-usage month', () => {
+    expect(toWorkspaceUsageRecords({ count: 1, items: [{ date: '2026-11-01T00:00:00.000Z', credits: 0, dimensions: [] }] }, 'monthly')).toEqual([]);
+  });
+});
+
+describe('fetchCreditsTimeseries', () => {
+  it('sends groupBy=workspace when asked', async () => {
+    vi.stubGlobal('window', {});
+    vi.stubEnv('DEV', true);
+    const fetchMock = vi.fn(async () => new Response('{"items":[],"count":0}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await fetchCreditsTimeseries({
+      cloudEnv: 'production', organizationId: 'org', window: 'monthly',
+      startingOn: new Date('2026-01-01T00:00:00Z'), endingBefore: new Date('2026-02-01T00:00:00Z'), groupBy: 'workspace',
+    });
+    const url = new URL(String((fetchMock.mock.calls[0] as unknown[])[0]), 'http://x');
+    expect(url.pathname).toBe('/gateway/production/v1/organizations/org/billing/credits/timeseries');
+    expect(url.searchParams.get('groupBy')).toBe('workspace');
+    expect(url.searchParams.get('window')).toBe('monthly');
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+});
+
 describe('parseCloudHost', () => {
   it('splits workspace and organization ID', () => {
-    expect(parseCloudHost('https://main-happy-otter-x1y2z3.cribl.cloud/api/v1')).toEqual({ workspace: 'main', organizationId: 'happy-otter-x1y2z3' });
+    expect(parseCloudHost('https://main-happy-otter-x1y2z3.cribl.cloud/api/v1')).toEqual({ workspace: 'main', organizationId: 'happy-otter-x1y2z3', cloudEnv: 'production' });
+  });
+  it('recognises staging hosts', () => {
+    expect(parseCloudHost('https://default-brave-fox-a1b2c3.cribl-staging.cloud/api/v1')).toEqual({ workspace: 'default', organizationId: 'brave-fox-a1b2c3', cloudEnv: 'staging' });
   });
   it('ignores non-Cloud hosts', () => {
     expect(parseCloudHost('https://localhost:9000/api/v1')).toBeUndefined();
@@ -62,7 +115,7 @@ describe('toStatementCsv', () => {
         { period: '2026-01', costCenterId: 'eng', workspace: '=cmd', product: 'Search, Lake', credits: 1, source: 'r' },
       ],
       {
-        version: 1, dataSource: 'demo', organizationId: '', creditRate: 0.8, currency: 'USD',
+        version: 1, dataSource: 'demo', cloudEnv: 'production', organizationIds: { production: '', staging: '' }, creditRate: 0.8, currency: 'USD',
         costCenters: [{ id: 'eng', name: 'Engineering', code: 'CC-100' }], rules: [], unallocatedPolicy: { mode: 'hold' },
       },
     );

@@ -180,6 +180,7 @@ code { background: var(--subtle); padding: 1px 4px; border-radius: 3px; }
 .split-row { display: flex; align-items: center; gap: 8px; padding-left: 16px; }
 .split-row select { min-width: 220px; }
 .split-row input { width: 90px; }
+.split-row input.new-cc { width: 220px; }
 
 /* Narrow frames (the Cribl app iframe can be small) */
 section:has(> .table), .panel:has(> .table) { overflow-x: auto; }

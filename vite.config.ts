@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { readFileSync } from 'node:fs'
 import { join } from 'path'
 import react from '@vitejs/plugin-react'
+import { apiAudience, CLOUD_ENVS, type CloudEnv, gatewayOrigin, loginTokenUrl } from './shared/cloudEnv'
 import { backendPreviewPlugin, backendWatchPlugin } from '@cribl/apps/preview'
 import { servePackageTgz } from '@cribl/apps/package'
 
@@ -64,49 +65,73 @@ const injectScriptFromQueryPlugin = () => {
 };
 
 /**
- * Dev-only stand-in for the Cribl app proxy in front of the Cribl.Cloud Billing API.
- * The browser calls `/gateway/v1/...`; we fetch an OAuth token server-side with
- * CRIBL_CLIENT_ID / CRIBL_CLIENT_SECRET (from .env.local) and forward to gateway.cribl.cloud.
+ * Dev-only stand-in for the Cribl app proxy in front of the Cribl.Cloud Billing API, one route
+ * per environment. The browser calls `/gateway/<env>/v1/...`; we fetch an OAuth token server-side
+ * with that environment's credentials (from .env.local) and forward to gateway.<domain>.
  * Secrets never reach the browser, mirroring `headers.inject` in config/proxies.yml.
+ *
+ *   production: CRIBL_CLIENT_ID / CRIBL_CLIENT_SECRET          (or CRIBL_BILLING_TOKEN)
+ *   staging:    CRIBL_STAGING_CLIENT_ID / CRIBL_STAGING_CLIENT_SECRET (or CRIBL_STAGING_BILLING_TOKEN)
  */
+const DEV_ENV_PREFIX: Record<CloudEnv, string> = { production: 'CRIBL_', staging: 'CRIBL_STAGING_' };
+
 const gatewayAuthPlugin = (env: Record<string, string>) => {
-  let cached: { token: string; expiresAt: number } | undefined;
-  const getToken = async (): Promise<string | undefined> => {
-    if (env.CRIBL_BILLING_TOKEN) return env.CRIBL_BILLING_TOKEN;
-    if (!env.CRIBL_CLIENT_ID || !env.CRIBL_CLIENT_SECRET) return undefined;
-    if (cached && cached.expiresAt > Date.now() + 60_000) return cached.token;
-    const res = await fetch('https://login.cribl.cloud/oauth/token', {
+  const cached = new Map<CloudEnv, { token: string; expiresAt: number }>();
+  const getToken = async (cloudEnv: CloudEnv): Promise<string | undefined> => {
+    const prefix = DEV_ENV_PREFIX[cloudEnv];
+    if (env[`${prefix}BILLING_TOKEN`]) return env[`${prefix}BILLING_TOKEN`];
+    const clientId = env[`${prefix}CLIENT_ID`];
+    const clientSecret = env[`${prefix}CLIENT_SECRET`];
+    if (!clientId || !clientSecret) return undefined;
+    const hit = cached.get(cloudEnv);
+    if (hit && hit.expiresAt > Date.now() + 60_000) return hit.token;
+    const res = await fetch(loginTokenUrl(cloudEnv), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         grant_type: 'client_credentials',
-        client_id: env.CRIBL_CLIENT_ID,
-        client_secret: env.CRIBL_CLIENT_SECRET,
-        audience: 'https://api.cribl.cloud',
+        client_id: clientId,
+        client_secret: clientSecret,
+        audience: apiAudience(cloudEnv),
       }),
     });
-    if (!res.ok) throw new Error(`Cribl token request failed: ${res.status}`);
+    if (!res.ok) throw new Error(`Cribl ${cloudEnv} token request failed: ${res.status}`);
     const body = (await res.json()) as { access_token: string; expires_in: number };
-    cached = { token: body.access_token, expiresAt: Date.now() + body.expires_in * 1000 };
-    return cached.token;
+    cached.set(cloudEnv, { token: body.access_token, expiresAt: Date.now() + body.expires_in * 1000 });
+    return body.access_token;
   };
   return {
     name: 'dev-gateway-auth',
     apply: 'serve' as const,
     configureServer(server: ViteDevServer) {
       // Runs before Vite's proxy middleware, so the header is forwarded upstream.
-      server.middlewares.use('/gateway', (req: IncomingMessage, res: ServerResponse, next: () => void) => {
-        getToken().then((token) => {
-          if (token) req.headers.authorization = `Bearer ${token}`;
-          next();
-        }, (err: unknown) => {
-          res.statusCode = 502;
-          res.end(err instanceof Error ? err.message : String(err));
+      for (const cloudEnv of Object.keys(CLOUD_ENVS) as CloudEnv[]) {
+        server.middlewares.use(`/gateway/${cloudEnv}`, (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+          getToken(cloudEnv).then((token) => {
+            if (token) req.headers.authorization = `Bearer ${token}`;
+            next();
+          }, (err: unknown) => {
+            res.statusCode = 502;
+            res.end(err instanceof Error ? err.message : String(err));
+          });
         });
-      });
+      }
     },
   };
 };
+
+/** `/gateway/<env>` → gateway.<domain>, for plain `npm run dev` outside Cribl. */
+const gatewayProxies = Object.fromEntries(
+  (Object.keys(CLOUD_ENVS) as CloudEnv[]).map((cloudEnv) => [
+    `/gateway/${cloudEnv}`,
+    {
+      target: gatewayOrigin(cloudEnv),
+      changeOrigin: true,
+      secure: true,
+      rewrite: (path: string) => path.replace(new RegExp(`^/gateway/${cloudEnv}`), ''),
+    },
+  ]),
+);
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'CRIBL_');
@@ -115,14 +140,7 @@ export default defineConfig(({ mode }) => {
   base: './',
   server: {
     cors: true,
-    proxy: {
-      '/gateway': {
-        target: 'https://gateway.cribl.cloud',
-        changeOrigin: true,
-        secure: true,
-        rewrite: (path: string) => path.replace(/^\/gateway/, ''),
-      },
-    },
+    proxy: gatewayProxies,
   },
   build: {
     outDir: 'dist',

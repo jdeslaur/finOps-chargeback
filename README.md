@@ -9,7 +9,7 @@ FinOps Chargeback reads your Organization's consumption from the Cribl.Cloud Bil
 - **Cost centers:** define the teams, business units, or GL codes you charge back to.
 - **Workspace allocation:** charge a Workspace entirely to one cost center, or split it by percentage (for example, 60% Engineering and 40% Security). A catch-all rule covers any Workspace without its own rule.
 - **Unallocated usage, your way:** report it separately, charge it to a shared cost center, or spread it across cost centers in proportion to their usage.
-- **Monthly statements:** totals by cost center, drill-down by Workspace and product, and CSV export with cost-center codes.
+- **Monthly statements:** totals by cost center, drill-down by Workspace, and CSV export with cost-center codes.
 - **Your contract rate:** enter your effective price per credit so statements match your invoice.
 - **Audit trail:** settings record who last changed them and when.
 
@@ -34,4 +34,5 @@ The API Credential is stored encrypted in the app's key-value store. It can't be
 
 - Billing data is aggregated daily and monthly. Statements are monthly, and the current month is still accruing.
 - Organizations without a contract (for example, free tier) report zero consumption.
+- Per-Workspace consumption is available for contract-era months. Credits the Billing API can't attribute to a Workspace, and all usage from plan-era months, appear as **Organization-level**. Assign that usage with a rule or with the unallocated-usage setting.
 - Without a Billing API connection, you can explore the app with built-in **demo data**.

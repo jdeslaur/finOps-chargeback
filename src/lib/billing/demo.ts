@@ -1,9 +1,12 @@
 import type { UsageRecord } from '../chargeback/types';
 import { ORG_LEVEL } from '../chargeback/types';
+import { ALL_PRODUCTS } from './client';
 
 /**
- * Deterministic demo data: per-Workspace, per-product monthly credits.
- * Used when the data source is "demo" (local dev, or before the billing API is wired up).
+ * Deterministic demo data shaped like the live `groupBy=workspace` Billing API: one record per
+ * Workspace per month (the API can't split a Workspace by product), plus Organization-level
+ * credits that aren't attributed to any Workspace. Per-product profiles only make the totals
+ * plausible. Used when the data source is "demo" (local dev, or before the billing API is set up).
  */
 
 export const DEMO_WORKSPACES = ['main', 'security', 'observability', 'sandbox'];
@@ -27,9 +30,9 @@ export function demoUsage(periods: string[]): UsageRecord[] {
   const records: UsageRecord[] = [];
   for (const period of periods) {
     for (const [workspace, products] of Object.entries(PROFILE)) {
-      for (const [product, base] of Object.entries(products)) {
-        records.push({ period, workspace, product, credits: base * wobble(`${period}|${workspace}|${product}`) });
-      }
+      let credits = 0;
+      for (const [product, base] of Object.entries(products)) credits += base * wobble(`${period}|${workspace}|${product}`);
+      records.push({ period, workspace, product: ALL_PRODUCTS, credits });
     }
   }
   return records;

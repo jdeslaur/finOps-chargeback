@@ -3,7 +3,7 @@
   "displayName": "FinOps Chargeback",
   "description": "Allocate Cribl.Cloud credit consumption to cost centers by Workspace, and export chargeback statements.",
   "private": true,
-  "version": "1.0.3",
+  "version": "1.0.5",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "package": "apps package",
+    "package:customer": "node scripts/package-customer.mjs",
     "test": "vitest run",
     "typecheck": "tsc -b"
   },

@@ -1,5 +1,6 @@
-import { fetchCreditsTimeseries, toUsageRecords } from './billing/client';
+import { fetchCreditsTimeseries, toWorkspaceUsageRecords } from './billing/client';
 import { demoUsage } from './billing/demo';
+import { activeOrganizationId } from './chargeback/config';
 import type { ChargebackConfig, UsageRecord } from './chargeback/types';
 
 /** `YYYY-MM` for the month containing `date` (UTC). */
@@ -26,20 +27,25 @@ export function formatMonth(period: string): string {
   return start.toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
-/** Load monthly usage for a single billing period from the configured source. */
+/**
+ * Load monthly usage for a single billing period from the configured source. Live data is
+ * grouped by Workspace (the chargeback dimension); the API can't also split it by product.
+ */
 export async function loadMonthlyUsage(
-  config: Pick<ChargebackConfig, 'dataSource' | 'organizationId'>,
+  config: Pick<ChargebackConfig, 'dataSource' | 'cloudEnv' | 'organizationIds'>,
   period: string,
   signal?: AbortSignal,
 ): Promise<UsageRecord[]> {
   if (config.dataSource === 'demo') return demoUsage([period]);
   const { start, end } = monthRange(period);
   const response = await fetchCreditsTimeseries({
-    organizationId: config.organizationId,
+    cloudEnv: config.cloudEnv,
+    organizationId: activeOrganizationId(config),
     window: 'monthly',
     startingOn: start,
     endingBefore: end,
+    groupBy: 'workspace',
     signal,
   });
-  return toUsageRecords(response, 'monthly').filter((r) => r.period === period);
+  return toWorkspaceUsageRecords(response, 'monthly').filter((r) => r.period === period);
 }

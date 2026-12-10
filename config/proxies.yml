@@ -1,6 +1,6 @@
 # External API declaration. Admins see exactly which endpoints the app will use at install time.
 #
-# Billing API auth is driven by this app's encrypted KV entries:
+# Billing API auth is driven by this app's encrypted KV entries (names in shared/cloudEnv.ts):
 #   billingClientBasic  base64("clientId:clientSecret") of a Cribl.Cloud API Credential with
 #                       the Billing Reader role. Set once on the Settings page (or by an admin).
 #   billingToken        Bearer token, refreshed by the `billing-token` backend endpoint
@@ -37,3 +37,36 @@ gateway.cribl.cloud:
     allowlist:
       - accept
       - content-type
+
+# >>> staging (removed from customer packages by scripts/package-customer.mjs)
+# ---------------------------------------------------------------------------------------------
+# Cribl.Cloud STAGING (cribl-staging.cloud). Same flow as above with separate, environment-
+# specific KV entries, so a staging credential or token can never be sent to production (or
+# vice versa). Used when Settings > Cribl.Cloud environment is "Staging".
+# ---------------------------------------------------------------------------------------------
+login.cribl-staging.cloud:
+  timeout: 15000
+  rejectUnauthorized: true
+  paths:
+    allowlist:
+      - /oauth/token
+  headers:
+    inject:
+      Authorization: "'Basic ' + kv.billingClientBasicStaging"
+    allowlist:
+      - accept
+      - content-type
+
+gateway.cribl-staging.cloud:
+  timeout: 30000
+  rejectUnauthorized: true
+  paths:
+    allowlist:
+      - /v1/organizations/
+  headers:
+    inject:
+      Authorization: "'Bearer ' + kv.billingTokenStaging"
+    allowlist:
+      - accept
+      - content-type
+# <<< staging
