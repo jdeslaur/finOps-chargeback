@@ -6,6 +6,8 @@
  * caller must tolerate `undefined`.
  */
 
+import { CLOUD_ENVS, type CloudEnv, cloudEnvForHost, gatewayOrigin } from '../../shared/cloudEnv';
+
 export interface CriblUser {
   id: string;
   username: string;
@@ -47,12 +49,14 @@ export function isInCribl(): boolean {
 }
 
 /**
- * Cribl.Cloud Leader hosts look like `{workspace}-{organizationId}.cribl.cloud`.
- * Workspace names are alphanumeric, while Organization IDs may contain hyphens
- * (e.g. `main-happy-otter-x1y2z3`), so split on the first hyphen only. This is a
- * best-effort default; Settings lets an admin override it.
+ * Cribl.Cloud Leader hosts look like `{workspace}-{organizationId}.<domain>`, where the domain
+ * is `cribl.cloud` (production) or `cribl-staging.cloud` (staging). Workspace names are
+ * alphanumeric, while Organization IDs may contain hyphens (e.g. `main-happy-otter-x1y2z3`), so
+ * split on the first hyphen only. This is a best-effort default; Settings lets an admin override it.
  */
-export function parseCloudHost(apiUrl: string | undefined): { workspace: string; organizationId: string } | undefined {
+export function parseCloudHost(
+  apiUrl: string | undefined,
+): { workspace: string; organizationId: string; cloudEnv: CloudEnv } | undefined {
   if (!apiUrl) return undefined;
   let host: string;
   try {
@@ -60,15 +64,19 @@ export function parseCloudHost(apiUrl: string | undefined): { workspace: string;
   } catch {
     return undefined;
   }
-  const match = /^([a-z0-9]+)-([a-z0-9-]+)\.cribl\.cloud$/i.exec(host);
+  const cloudEnv = cloudEnvForHost(host);
+  if (!cloudEnv) return undefined;
+  const label = host.slice(0, -(CLOUD_ENVS[cloudEnv].domain.length + 1));
+  const match = /^([a-z0-9]+)-([a-z0-9-]+)$/i.exec(label);
   if (!match) return undefined;
-  return { workspace: match[1], organizationId: match[2] };
+  return { workspace: match[1], organizationId: match[2], cloudEnv };
 }
 
 /**
- * Billing API base. Inside Cribl (installed or Live Preview) the platform proxies the real host.
- * In plain `npm run dev` outside Cribl, the Vite server proxies `/gateway` and adds a token.
+ * Management-plane API base for an environment. Inside Cribl (installed or Live Preview) the
+ * platform proxies the real host. In plain `npm run dev` outside Cribl, the Vite server proxies
+ * `/gateway/<env>` and adds a token (see vite.config.ts).
  */
-export function getGatewayBaseUrl(): string {
-  return import.meta.env.DEV && !isInCribl() ? '/gateway' : 'https://gateway.cribl.cloud';
+export function getGatewayBaseUrl(cloudEnv: CloudEnv): string {
+  return import.meta.env.DEV && !isInCribl() ? `/gateway/${cloudEnv}` : gatewayOrigin(cloudEnv);
 }

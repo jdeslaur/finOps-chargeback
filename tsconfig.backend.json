@@ -23,8 +23,8 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["backend"],
+  "include": ["backend", "shared"],
   /* `apps build` output. Generated CommonJS that keeps the source extension, so it must never be
      type-checked as authored TypeScript (the bundles also carry a `@ts-nocheck` banner). */
-  "exclude": ["backend-build", "backend/**/*.test.ts"]
+  "exclude": ["backend-build", "backend/**/*.test.ts", "shared/**/*.test.ts"]
 }

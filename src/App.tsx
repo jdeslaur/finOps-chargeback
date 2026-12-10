@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router-dom';
+import { STAGING_AVAILABLE } from './lib/buildFlavor';
 import { loadConfig, saveConfig } from './lib/chargeback/config';
 import type { ChargebackConfig } from './lib/chargeback/types';
 import { getCriblBasePath, getCriblUser } from './lib/env';
@@ -38,6 +39,9 @@ function App() {
               <span className={`badge ${config.dataSource === 'demo' ? 'badge-warn' : 'badge-ok'}`}>
                 {config.dataSource === 'demo' ? 'Demo data' : 'Live billing data'}
               </span>
+            )}
+            {STAGING_AVAILABLE && config?.dataSource === 'billingApi' && config.cloudEnv === 'staging' && (
+              <span className="badge badge-warn" title="Billing API calls go to cribl-staging.cloud">Staging</span>
             )}
           </div>
           <nav className="app-nav">

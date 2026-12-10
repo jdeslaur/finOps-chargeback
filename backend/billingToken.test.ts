@@ -12,7 +12,7 @@ function fakeFetch(): typeof fetch {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, init });
-    if (url === 'https://login.cribl.cloud/oauth/token') {
+    if (url === 'https://login.cribl.cloud/oauth/token' || url === 'https://login.cribl-staging.cloud/oauth/token') {
       if (tokenStatus !== 200) return new Response('{"error":"access_denied"}', { status: tokenStatus });
       return new Response(JSON.stringify({ access_token: 'secret-token', expires_in: 86400 }), { status: 200 });
     }
@@ -76,5 +76,28 @@ describe('billing-token endpoint', () => {
     expect(res.status).toBe(401);
     expect((await res.json()).error).toMatch(/administrator/);
     expect(kv.has('billingToken')).toBe(false);
+  });
+
+  it('uses staging hosts and staging KV keys when asked for staging', async () => {
+    const res = await refreshToken(post({ env: 'staging' }), ctx, fakeFetch());
+    expect(await res.json()).toMatchObject({ ok: true, env: 'staging', refreshed: true });
+    const tokenCall = calls.find((c) => c.url.includes('oauth/token'))!;
+    expect(tokenCall.url).toBe('https://login.cribl-staging.cloud/oauth/token');
+    expect(JSON.parse(String(tokenCall.init?.body)).audience).toBe('https://api.cribl-staging.cloud');
+    expect(kv.get('billingTokenStaging')).toEqual({ value: 'secret-token', encrypted: true });
+    expect(kv.has('billingToken')).toBe(false);
+  });
+
+  it('scheduled calls (no env in body) follow the environment saved in the app config', async () => {
+    kv.set('chargeback/config', { value: JSON.stringify({ version: 1, cloudEnv: 'staging' }), encrypted: false });
+    const res = await refreshToken(post({ scheduleId: 'billing-token-refresh' }), ctx, fakeFetch());
+    expect(await res.json()).toMatchObject({ ok: true, env: 'staging' });
+    expect(kv.has('billingTokenStaging')).toBe(true);
+  });
+
+  it('rejects an unknown environment without calling the token service', async () => {
+    const res = await refreshToken(post({ env: 'dev' }), ctx, fakeFetch());
+    expect(res.status).toBe(400);
+    expect(calls.some((c) => c.url.includes('oauth/token'))).toBe(false);
   });
 });
