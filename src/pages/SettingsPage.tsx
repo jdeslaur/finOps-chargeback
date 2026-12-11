@@ -3,7 +3,7 @@ import { CLOUD_ENVS, type CloudEnv } from '../../shared/cloudEnv';
 import type { ConfigProps } from '../App';
 import { useConfirm } from '../components/useConfirm';
 import { ensureBillingToken, getCredentialUpdatedAt, saveBillingCredential } from '../lib/billing/auth';
-import { fetchCreditsTimeseries, fetchWorkspaces } from '../lib/billing/client';
+import { fetchContractWorkspaceIds, fetchCreditsTimeseries, fetchWorkspaces } from '../lib/billing/client';
 import { STAGING_AVAILABLE } from '../lib/buildFlavor';
 import { activeOrganizationId, newId } from '../lib/chargeback/config';
 import { workspaceLabel } from '../lib/chargeback/csv';
@@ -20,7 +20,7 @@ export default function SettingsPage({ config, onSave }: ConfigProps) {
   const [confirm, confirmDialog] = useConfirm();
   const comparable = (c: ChargebackConfig) => JSON.stringify({ ...c, updatedAt: undefined, updatedBy: undefined });
   const dirty = comparable(draft) !== comparable(config);
-  const detected = parseCloudHost(getCriblApiUrl());
+  const detected = useMemo(() => parseCloudHost(getCriblApiUrl()), []);
 
   // Discover Workspaces from the last two months of usage (current month may be sparse).
   const usage = useMonthlyUsage(draft, recentMonths(2));
@@ -37,25 +37,32 @@ export default function SettingsPage({ config, onSave }: ConfigProps) {
   useEffect(() => {
     if (dataSource !== 'billingApi' || !organizationId) return;
     const controller = new AbortController();
-    fetchWorkspaces(cloudEnv, organizationId, controller.signal).then(
-      (list) => setOrgWorkspacesState({ key: `${cloudEnv}:${organizationId}`, list: list.map((w) => w.workspaceId) }),
-      (e: unknown) => {
-        if (!controller.signal.aborted) {
-          setOrgWorkspacesState({ key: `${cloudEnv}:${organizationId}`, list: [], error: e instanceof Error ? e.message : String(e) });
-        }
-      },
-    );
+    const key = `${cloudEnv}:${organizationId}`;
+    // Two independent sources: the Workspace list, and Workspaces in the current contract's stats
+    // (404, so empty, without a contract). Either may be empty in a non-billed Organization.
+    Promise.allSettled([
+      fetchWorkspaces(cloudEnv, organizationId, controller.signal),
+      fetchContractWorkspaceIds(cloudEnv, organizationId, controller.signal),
+    ]).then(([listed, contract]) => {
+      if (controller.signal.aborted) return;
+      const list = [
+        ...(listed.status === 'fulfilled' ? listed.value.map((w) => w.workspaceId) : []),
+        ...(contract.status === 'fulfilled' ? contract.value : []),
+      ];
+      const error = listed.status === 'rejected' ? (listed.reason instanceof Error ? listed.reason.message : String(listed.reason)) : undefined;
+      setOrgWorkspacesState({ key, list, error });
+    });
     return () => controller.abort();
   }, [dataSource, cloudEnv, organizationId]);
   const discovered = useMemo(() => {
     const set = new Set([
       ...(usage.records ?? []).map((r) => r.workspace),
       ...(dataSource === 'billingApi' ? orgWorkspaces : []),
-      // The Workspace this app runs in, when it belongs to the selected environment and Organization.
-      ...(dataSource === 'billingApi' && detected?.cloudEnv === cloudEnv && detected.organizationId === organizationId ? [detected.workspace] : []),
+      // The Workspace this app runs in, when it belongs to the selected Organization.
+      ...(dataSource === 'billingApi' && detected && detected.organizationId === organizationId ? [detected.workspace] : []),
     ]);
     return [...set].sort((a, b) => (a === ORG_LEVEL ? 1 : b === ORG_LEVEL ? -1 : a.localeCompare(b)));
-  }, [usage.records, orgWorkspaces, dataSource, detected?.cloudEnv, detected?.organizationId, detected?.workspace, cloudEnv, organizationId]);
+  }, [usage.records, orgWorkspaces, dataSource, detected, organizationId]);
   const assigned = new Set(draft.rules.map((r) => r.match));
   const unassigned = discovered.filter((ws) => !assigned.has(ws));
 
@@ -220,6 +227,13 @@ export default function SettingsPage({ config, onSave }: ConfigProps) {
           <div className="alert alert-warn">
             Couldn’t list this Organization’s Workspaces ({orgWorkspacesState.error}). Workspaces with usage still appear below,
             or choose “Enter a Workspace ID…” in a rule.
+          </div>
+        )}
+        {dataSource === 'billingApi' && !usage.loading && orgWorkspacesState?.key === workspacesKey && !discovered.some((ws) => ws !== ORG_LEVEL) && (
+          <div className="alert alert-info">
+            The Billing API hasn’t reported any Workspaces for this Organization yet. It lists Workspaces once they have
+            billed consumption under a contract, so non-billed and free-tier Organizations show none. You can still add
+            rules: choose “Enter a Workspace ID…” in a rule, or use the “*” catch-all.
           </div>
         )}
         {unassigned.length > 0 && (
@@ -507,11 +521,12 @@ function EnvironmentField({ value, detected, onChange }: {
       </div>
       <span className="hint">
         {detected ? `This Workspace runs in ${CLOUD_ENVS[detected].label}. ` : ''}
-        Each environment keeps its own Organization ID and API Credential, so you can switch without re-entering them.
+        Production is the default. Each environment keeps its own Organization ID and API Credential, so you can switch without re-entering them.
       </span>
       {detected && detected !== value && (
         <span className="text-warn">
-          This Workspace is in {CLOUD_ENVS[detected].label}, but billing calls will go to {CLOUD_ENVS[value].label}.
+          This Workspace is in {CLOUD_ENVS[detected].label}; billing calls go to {CLOUD_ENVS[value].label}. Select{' '}
+          {CLOUD_ENVS[detected].label} to use this Workspace’s own billing data.
         </span>
       )}
     </div>

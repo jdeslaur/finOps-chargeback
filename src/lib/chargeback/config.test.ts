@@ -25,11 +25,22 @@ describe('normalizeConfig', () => {
     expect(normalizeConfig({ cloudEnv: 'qa' as never }).cloudEnv).toBe('production');
   });
 
-  it('defaults to the environment of the Cribl.Cloud host the app runs on', () => {
+  it('defaults to production even inside a staging Workspace, keeping the detected staging org ready', () => {
     vi.stubGlobal('window', { CRIBL_API_URL: 'https://default-brave-fox.cribl-staging.cloud/api/v1' });
     const config = normalizeConfig(undefined);
-    expect(config.cloudEnv).toBe('staging');
-    expect(config.organizationIds.staging).toBe('brave-fox');
+    expect(config.cloudEnv).toBe('production');
+    expect(config.organizationIds).toEqual({ production: '', staging: 'brave-fox' });
+  });
+
+  it('detects the production org when running in a production Workspace', () => {
+    vi.stubGlobal('window', { CRIBL_API_URL: 'https://main-happy-otter.cribl.cloud/api/v1' });
+    const config = normalizeConfig(undefined);
+    expect(config.cloudEnv).toBe('production');
+    expect(config.organizationIds.production).toBe('happy-otter');
+  });
+
+  it('keeps a saved staging selection (only the default changed)', () => {
+    expect(normalizeConfig({ cloudEnv: 'staging' }).cloudEnv).toBe('staging');
   });
 });
 

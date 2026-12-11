@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ORG_LEVEL } from '../chargeback/types';
-import { ALL_PRODUCTS, fetchCreditsTimeseries, toUsageRecords, toWorkspaceUsageRecords } from './client';
+import { ALL_PRODUCTS, fetchContractWorkspaceIds, fetchCreditsTimeseries, toUsageRecords, toWorkspaceUsageRecords } from './client';
 import { parseCloudHost } from '../env';
 import { toStatementCsv } from '../chargeback/csv';
 
@@ -90,6 +90,36 @@ describe('fetchCreditsTimeseries', () => {
     expect(url.searchParams.get('window')).toBe('monthly');
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+  });
+});
+
+describe('fetchContractWorkspaceIds', () => {
+  const run = async (responses: Response[]) => {
+    vi.stubGlobal('window', {});
+    vi.stubEnv('DEV', true);
+    const fetchMock = vi.fn(async () => responses.shift()!);
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      return { ids: await fetchContractWorkspaceIds('production', 'org'), calls: fetchMock.mock.calls.map((c) => new URL(String((c as unknown[])[0]), 'http://x')) };
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  };
+  const page = (ids: string[], total: number) => new Response(JSON.stringify({ workspaces: { items: ids.map((workspaceId) => ({ workspaceId })), total } }), { status: 200 });
+
+  it('returns no Workspaces for an Organization without a contract (404)', async () => {
+    const { ids } = await run([new Response('{"message":"Not Found"}', { status: 404 })]);
+    expect(ids).toEqual([]);
+  });
+
+  it('reads Workspace IDs and pages through large Organizations', async () => {
+    const first = Array.from({ length: 100 }, (_, i) => `ws${i}`);
+    const { ids, calls } = await run([page(first, 101), page(['ws100'], 101)]);
+    expect(ids).toHaveLength(101);
+    expect(calls[0].pathname).toBe('/gateway/production/v1/organizations/org/billing/credits/stats');
+    expect(calls[0].searchParams.get('includeWorkspaces')).toBe('true');
+    expect(calls[1].searchParams.get('offset')).toBe('100');
   });
 });
 

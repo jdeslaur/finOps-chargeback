@@ -57,7 +57,7 @@ Backend endpoints and external hosts require an Enterprise license or plan.
 
 ## Production and staging
 
-**Settings > Cribl.Cloud environment** switches every Billing API call between production (`cribl.cloud`) and staging (`cribl-staging.cloud`). The default is the environment of the Workspace the app runs on. All hostnames and KV key names come from `shared/cloudEnv.ts`; a test checks that `config/proxies.yml` declares each host and injects that environment's keys.
+**Settings > Cribl.Cloud environment** switches every Billing API call between production (`cribl.cloud`) and staging (`cribl-staging.cloud`). The default is always production, even inside a staging Workspace. Staging is opt-in, and a staging Organization ID detected from the host is pre-filled for when you switch. All hostnames and KV key names come from `shared/cloudEnv.ts`; a test checks that `config/proxies.yml` declares each host and injects that environment's keys.
 
 - Each environment has its own credential, token, and Organization ID. Staging KV keys add a `Staging` suffix (`billingClientBasicStaging`, `billingTokenStaging`, …), so a staging secret is never sent to a production host, or the reverse.
 - The UI sends `{ env }` to the `billing-token` endpoint. Scheduled refreshes send no `env`, so they refresh the environment saved in `chargeback/config`.
@@ -89,7 +89,8 @@ Full reference: https://docs.cribl.io/cribl-as-code/api-reference/management-pla
 - **`groupBy=workspace`** makes each `dimension` a Workspace ID. The app always sends it. The live API validates it: any other value returns `400 groupBy must be one of the following values: workspace`. An item's `credits` can exceed the sum of its Workspace dimensions, because some credits can't be attributed to a Workspace. `toWorkspaceUsageRecords` books that remainder as Organization-level, so statement totals still match. The API can't group by Workspace and product at once, so live records use the product `All products`.
 - `workspaceIds=a&workspaceIds=b` (up to 100) narrows the breakdown and requires `groupBy=workspace`; without it the API returns 400. The app doesn't use it.
 - Per the FinOps Center docs, only contract-era months have per-Workspace data. Plan-era months come back with no Workspace dimensions, so they're reported entirely as Organization-level.
-- `GET …/billing/credits/stats?includeWorkspaces=true` also returns per-Workspace totals for the current contract: `monthlyAverageCredits`, `thisCalendarMonthCredits`, `trailingCreditsBreakdown`.
+- `GET …/billing/credits/stats?includeWorkspaces=true&limit&offset` also returns per-Workspace totals for the current contract: `monthlyAverageCredits`, `thisCalendarMonthCredits`, `trailingCreditsBreakdown`. Settings uses it as a Workspace source. It returns 404 without a contract (verified live).
+- **Workspace discovery** in Settings merges four sources: usage for the last two months, `GET …/workspaces`, contract stats, and the Workspace the app runs in (when its Organization matches). With a Billing Reader credential, `GET …/workspaces` returned an empty list for our test Organization. A non-billed Organization can therefore show no Workspaces; Settings explains this, and rules can use typed IDs.
 - `stats` and `grants` return 404 when the Organization has no contract.
 - `GET /v1/organizations/{org}/workspaces` returns `{ items: [{ workspaceId, region, leaderFQDN, state }], count }`.
 - **Not yet seen live:** a non-empty `groupBy=workspace` response. The test Organization has no contract and reports zero credits. The parser follows the documented schema.

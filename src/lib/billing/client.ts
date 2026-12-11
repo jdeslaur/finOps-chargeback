@@ -140,3 +140,26 @@ export async function fetchWorkspaces(cloudEnv: CloudEnv, organizationId: string
   const body = (await res.json()) as { items?: WorkspaceInfo[] };
   return body.items ?? [];
 }
+
+/**
+ * Workspace IDs from the current contract's stats (`stats?includeWorkspaces=true`). Lists
+ * Workspaces with contract-period consumption even when the selected month has none. Returns []
+ * for Organizations without a contract (the API answers 404).
+ */
+export async function fetchContractWorkspaceIds(cloudEnv: CloudEnv, organizationId: string, signal?: AbortSignal): Promise<string[]> {
+  if (!organizationId) return [];
+  const ids: string[] = [];
+  const limit = 100;
+  for (let offset = 0, page = 0; page < 10; offset += limit, page++) {
+    const query = new URLSearchParams({ includeWorkspaces: 'true', limit: String(limit), offset: String(offset) });
+    const url = `${getGatewayBaseUrl(cloudEnv)}/v1/organizations/${encodeURIComponent(organizationId)}/billing/credits/stats?${query}`;
+    const res = await billingFetch(cloudEnv, url, { headers: { Accept: 'application/json' }, signal });
+    if (res.status === 404) return ids;
+    if (!res.ok) throw new BillingApiError(res.status, `${CLOUD_ENVS[cloudEnv].label} credit stats HTTP ${res.status}`);
+    const body = (await res.json()) as { workspaces?: { items?: { workspaceId?: string }[]; total?: number } };
+    const items = body.workspaces?.items ?? [];
+    for (const w of items) if (w.workspaceId) ids.push(w.workspaceId);
+    if (items.length < limit || ids.length >= (body.workspaces?.total ?? 0)) return ids;
+  }
+  return ids;
+}
