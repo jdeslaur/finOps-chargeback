@@ -19,11 +19,20 @@ FinOps Chargeback reads your Organization's consumption from the Cribl.Cloud Bil
 - A Cribl.Cloud plan that allows Apps to run backend functions and call external hosts (Enterprise).
 - A Cribl.Cloud **API Credential** with the **Billing Reader** role.
 
+## Install
+
+1. Download `finops-chargeback-<version>-customer.tgz` from the repository's **Releases** page.
+2. In Cribl.Cloud, select **Apps**, then **Add App > Import from File**, and choose the `.tgz`.
+3. Review the install summary and accept the App. It declares two external hosts (`login.cribl.cloud` and `gateway.cribl.cloud`), one backend function (`billing-token`), and no Cribl API permissions.
+4. Give people access: in **Apps > Installed**, open the App's actions menu (**⋯**), select **Share**, and assign **App user** to the members or teams who need it.
+
+To upgrade, open the App's actions menu (**⋯**), select **Upgrade**, and upload the newer `.tgz`.
+
 ## Setup
 
-1. Install the app. Then, in **App Settings > External API Access**, approve `login.cribl.cloud` and `gateway.cribl.cloud`.
+1. In **App Settings > External API Access**, confirm that `login.cribl.cloud` and `gateway.cribl.cloud` are approved.
 2. Open the app and go to **Settings**.
-3. Choose **Cribl.Cloud Billing API**. Confirm the Organization ID; it's detected automatically from your Workspace address.
+3. Choose **Cribl.Cloud Billing API**. Confirm the Organization ID. It's detected automatically from your Workspace address.
 4. Enter the API Credential's Client ID and Client Secret, then select **Test connection**.
 5. Add your cost centers and assign each Workspace to one or more of them.
 6. Open **Chargeback report** and pick a billing period.
@@ -33,6 +42,6 @@ The API Credential is stored encrypted in the app's key-value store. It can't be
 ## Good to know
 
 - Billing data is aggregated daily and monthly. Statements are monthly, and the current month is still accruing.
-- Organizations without a contract (for example, free tier) report zero consumption.
+- Organizations without a contract (for example, free tier or internal non-billed Organizations) report zero consumption and no Workspaces. Rules can still be added by entering Workspace IDs.
 - Per-Workspace consumption is available for contract-era months. Credits the Billing API can't attribute to a Workspace, and all usage from plan-era months, appear as **Organization-level**. Assign that usage with a rule or with the unallocated-usage setting.
 - Without a Billing API connection, you can explore the app with built-in **demo data**.

@@ -8,7 +8,8 @@ export const CONFIG_KEY = 'chargeback/config';
 
 export function defaultConfig(): ChargebackConfig {
   const detected = parseCloudHost(getCriblApiUrl());
-  const cloudEnv: CloudEnv = (STAGING_AVAILABLE && detected?.cloudEnv) || 'production';
+  // Production by default, even inside a staging Workspace: staging is opt-in, in Settings.
+  const cloudEnv: CloudEnv = 'production';
   return {
     version: 1,
     dataSource: detected ? 'billingApi' : 'demo',
