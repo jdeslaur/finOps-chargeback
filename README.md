@@ -45,3 +45,7 @@ The API Credential is stored encrypted in the app's key-value store. It can't be
 - Organizations without a contract (for example, free tier or internal non-billed Organizations) report zero consumption and no Workspaces. Rules can still be added by entering Workspace IDs.
 - Per-Workspace consumption is available for contract-era months. Credits the Billing API can't attribute to a Workspace, and all usage from plan-era months, appear as **Organization-level**. Assign that usage with a rule or with the unallocated-usage setting.
 - Without a Billing API connection, you can explore the app with built-in **demo data**.
+
+## License
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
